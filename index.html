@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="記帳">
+<meta name="theme-color" content="#ffffff">
+<link rel="apple-touch-icon" href="icon.png">
+<title>記帳</title>
+<style>
+/* VOICE 冷靜、像一本攤開的帳本，只講數字
+   IDEA 收據：一條條清楚的列、右邊對齊的金額
+   PICTURE 首頁一個大數字＋本週每天的長條＋分類環圈
+   COLOUR 白底、近黑字、鈷藍主色、珊瑚紅只用在超支
+   TYPE 系統字（蘋方），數字用等寬數字 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--card:light-dark(#f4f5f7,#1c1f24);--ink:light-dark(#16181d,#eceef2);--mute:light-dark(#6b7280,#9aa1ad);--line:light-dark(#e3e5ea,#2a2e35);--ac:light-dark(#2f5bea,#7d9bff);--bad:light-dark(#d6452f,#ff8a73);--good:light-dark(#1f7a55,#5fd3a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+main{max-width:760px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 16px 24px}
+h1{font-size:15px;font-weight:600;color:var(--mute);margin:6px 0 2px}
+.big{font-size:clamp(44px,13vw,64px);font-weight:700;line-height:1.05;letter-spacing:-.02em}
+.sub{color:var(--mute);font-size:14px}
+.card{background:var(--card);border-radius:14px;padding:14px 16px;margin:12px 0}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.row3 .card{margin:0;padding:12px}
+.k{font-size:13px;color:var(--mute)}.v{font-size:21px;font-weight:700}
+.bad{color:var(--bad)}.good{color:var(--good)}
+h2{font-size:17px;margin:22px 0 8px}
+.bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:end;height:120px;margin-top:8px}
+.bar{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:4px}
+.bar i{display:block;width:100%;max-width:34px;background:var(--ac);border-radius:6px 6px 2px 2px;min-height:2px}
+.bar.today i{background:var(--ink)}
+.bar span{font-size:12px;color:var(--mute)}
+.pie{display:grid;grid-template-columns:140px minmax(0,1fr);gap:16px;align-items:center}
+.pie svg{width:140px;height:140px}
+.leg div{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:15px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.meter{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:8px}.meter i{display:block;height:100%;background:var(--good)}
+.list{margin:0;padding:0;list-style:none}
+.list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:11px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+.list li .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list li .m{font-size:13px;color:var(--mute)}
+.list li .a{text-align:right;font-weight:600}
+.day{font-size:13px;color:var(--mute);margin:16px 0 0;display:flex;justify-content:space-between}
+.void .t,.void .a{text-decoration:line-through;color:var(--mute)}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+input,select{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);appearance:none;-webkit-appearance:none;min-height:46px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button{flex:1 1 auto;min-width:64px}
+button{font:inherit;font-size:16px;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.primary{background:var(--ac);border-color:var(--ac);color:#fff;width:100%;font-weight:600;margin-top:18px}
+.ghost{background:none;border:0;color:var(--bad);width:100%;margin-top:6px}
+.mon{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mon button{min-width:44px}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{border:0;border-radius:0;background:none;color:var(--mute);min-height:56px;font-size:14px}
+nav button.on{color:var(--ac);font-weight:700;background:none}
+.msg{padding:10px 14px;border-radius:10px;font-size:14px;margin:10px 0;border:1px solid var(--line)}
+.msg.err{border-color:var(--bad);color:var(--bad)}
+.hide{display:none!important}
+.empty{color:var(--mute);text-align:center;padding:30px 0}
+@media(min-width:900px){nav{top:0;bottom:auto;left:50%;transform:translateX(-50%);max-width:760px;border:0;border-bottom:1px solid var(--line)}body{padding:64px 0 0}}
+</style>
+</head>
+<body>
+<main>
+<div id="msg"></div>
+
+<section id="v-home">
+  <h1 id="bigLabel">這週還能花</h1>
+  <div class="big num" id="big">—</div>
+  <div class="sub" id="bigSub"></div>
+  <div class="bars" id="bars"></div>
+  <div class="row3" style="margin-top:14px">
+    <div class="card"><div class="k">今天</div><div class="v num" id="today">—</div></div>
+    <div class="card"><div class="k">這週</div><div class="v num" id="week">—</div></div>
+    <div class="card"><div class="k">這個月</div><div class="v num" id="month">—</div></div>
+  </div>
+  <div class="card" id="saveCard"><div class="k">已經存了</div><div class="v num" id="saved">—</div><div id="saveGoal" class="sub"></div><div class="meter hide" id="saveMeter"><i id="saveBar"></i></div></div>
+  <div class="card hide" id="debtCard"><div class="k">宥㛃還欠</div><div class="v num" id="debt">—</div><div class="sub" id="debtAt"></div></div>
+  <h2>這個月花在哪</h2>
+  <div class="pie" id="pie"></div>
+</section>
+
+<section id="v-add" class="hide">
+  <h1 id="formTitle">記一筆</h1>
+  <form id="f">
+    <div class="seg" id="kindSeg"><button type="button" data-v="花費" class="on">花費</button><button type="button" data-v="存錢">存錢</button></div>
+    <label for="fi">買了什麼</label><input id="fi" required autocomplete="off">
+    <label for="fa">多少錢</label><input id="fa" type="number" inputmode="decimal" min="0" step="any" required>
+    <div id="catWrap"><label for="fc">分類</label><select id="fc"></select></div>
+    <label for="fp">怎麼付的</label><select id="fp"></select>
+    <label for="fd">日期</label><input id="fd" type="date" required>
+    <button class="primary" id="fs" type="submit">記下來</button>
+    <button class="ghost hide" id="fv" type="button">作廢這筆</button>
+    <button class="hide" id="fx" type="button" style="width:100%;margin-top:6px">取消修改</button>
+  </form>
+</section>
+
+<section id="v-list" class="hide">
+  <div class="mon"><button type="button" id="mPrev" aria-label="上個月">‹</button><h1 id="mLabel" style="margin:0"></h1><button type="button" id="mNext" aria-label="下個月">›</button></div>
+  <div class="sub" id="mSum" style="text-align:center"></div>
+  <div id="list"></div>
+</section>
+
+<section id="v-set" class="hide">
+  <h1>設定</h1>
+  <label for="sk">Notion 鑰匙</label><input id="sk" type="password" autocomplete="off" placeholder="貼上鑰匙（ntn_ 開頭）">
+  <label for="sb">每週可以花多少</label><input id="sb" type="number" inputmode="numeric" min="0" placeholder="例如 3000">
+  <label for="sg">存錢目標</label><input id="sg" type="number" inputmode="numeric" min="0" placeholder="例如 100000">
+  <button class="primary" id="ss" type="button">儲存</button>
+  <p class="sub">這些只存在這支手機裡。加到主畫面的 App 和 Safari 是分開的，要在主畫面的 App 裡設定。</p>
+</section>
+</main>
+
+<nav id="nav"><button data-v="home" class="on">總覽</button><button data-v="add">記一筆</button><button data-v="list">明細</button><button data-v="set">設定</button></nav>
+
+<script>
+{
+const DB = "42dc91c8f2598110b29ed73d4f142178";
+const CATS = ["伙食","飲料","交通","購物","娛樂","醫療","工作","其他"];
+const PAYS = ["現金","轉帳","LINE Pay","Apple Pay"];
+const COLORS = ["#2f5bea","#e08a2e","#1f9d8a","#c94f7c","#7a5bd6","#d6452f","#8a6d3b","#8b93a1"];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = n => Math.round(n).toLocaleString("zh-TW");
+const pad = n => String(n).padStart(2, "0");
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addDays = (s, k) => { const [y,m,d] = s.split("-").map(Number); return ymd(new Date(y, m-1, d+k)); };
+const store = { get(k){ try { return localStorage.getItem(k) || ""; } catch { return ""; } }, set(k,v){ try { localStorage.setItem(k, v); } catch {} } };
+
+let rows = [], debtRow = null, editing = null, kind = "花費";
+let curMon = ymd(new Date()).slice(0, 7);
+
+function say(text, err){ $("msg").innerHTML = text ? `<div class="msg${err ? " err" : ""}">${esc(text)}</div>` : ""; }
+
+async function api(path, method = "GET", body){
+  const key = store.get("key");
+  if (!key) { const e = new Error("nokey"); e.status = 0; throw e; }
+  const r = await fetch("https://api.notion.com/v1/" + path, { method,
+    headers: { "Authorization": "Bearer " + key, "Notion-Version": "2022-06-28", "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.message || String(r.status)); e.status = r.status; throw e; }
+  return j;
+}
+function errText(e){
+  if (e.status === 0) return "還沒有鑰匙，請到「設定」貼上。";
+  if (e.status === 401) return "鑰匙不對，請到「設定」重新貼上。";
+  if (e.status === 404) return "鑰匙還沒有加到「🧾 男友記帳」資料庫，請宥㛃在 Notion 把連線加進去。";
+  if (e.status === 429) return "Notion 說太頻繁了，等一分鐘再試。";
+  if (e instanceof TypeError) return "連不上網路，請檢查網路後再試。";
+  return "出了點問題：" + e.message;
+}
+
+const plain = a => (a || []).map(t => t.plain_text).join("");
+function parse(r){
+  const p = r.properties;
+  return { id: r.id, item: plain(p["項目"]?.title), amt: p["金額"]?.number, cat: p["分類"]?.select?.name || "其他",
+    date: (p["日期"]?.date?.start || r.created_time).slice(0, 10), pay: p["付款方式"]?.select?.name || "",
+    kind: p["類型"]?.select?.name || "花費", note: plain(p["備註"]?.rich_text), edited: r.last_edited_time };
+}
+const isVoid = x => x.note.startsWith("已作廢") || x.amt == null;
+const isMeta = x => x.item.startsWith("📋");
+const spend = x => !isVoid(x) && !isMeta(x) && x.kind !== "存錢";
+const saving = x => !isVoid(x) && !isMeta(x) && x.kind === "存錢";
+
+async function load(){
+  if (!store.get("key")) { say("還沒有鑰匙，請到「設定」貼上。", true); show("set"); return; }
+  say("讀取中…");
+  try {
+    const all = []; let cursor;
+    do {
+      const j = await api(`databases/${DB}/query`, "POST", { page_size: 100, start_cursor: cursor, sorts: [{ property: "日期", direction: "descending" }] });
+      all.push(...j.results); cursor = j.has_more ? j.next_cursor : undefined;
+    } while (cursor);
+    const parsed = all.map(parse);
+    debtRow = parsed.find(x => x.item.startsWith("📋 還欠")) || null;
+    rows = parsed.filter(x => !isMeta(x));
+    say(""); render();
+  } catch (e) { say(errText(e), true); }
+}
+
+function render(){
+  const today = ymd(new Date());
+  const wk = addDays(today, -((new Date().getDay() + 6) % 7));
+  const sp = rows.filter(spend);
+  const sum = f => sp.filter(f).reduce((a, x) => a + x.amt, 0);
+  const tSum = sum(x => x.date === today), wSum = sum(x => x.date >= wk && x.date <= today), mSum = sum(x => x.date.slice(0,7) === today.slice(0,7));
+  $("today").textContent = money(tSum); $("week").textContent = money(wSum); $("month").textContent = money(mSum);
+  const budget = Number(store.get("budget")) || 0;
+  if (budget) {
+    const left = budget - wSum, daysLeft = 7 - (new Date().getDay() + 6) % 7;
+    $("bigLabel").textContent = left >= 0 ? "這週還能花" : "這週超過";
+    $("big").textContent = money(Math.abs(left)); $("big").className = "big num" + (left < 0 ? " bad" : "");
+    $("bigSub").textContent = left >= 0 ? `平均每天還能花 ${money(left / daysLeft)}（含今天還有 ${daysLeft} 天）` : `每週預算 ${money(budget)}`;
+  } else {
+    $("bigLabel").textContent = "這週已經花了"; $("big").textContent = money(wSum); $("big").className = "big num";
+    $("bigSub").textContent = "到「設定」填每週可以花多少，這裡就會顯示還能花多少";
+  }
+  const days = [...Array(7)].map((_, i) => addDays(wk, i));
+  const vals = days.map(d => sum(x => x.date === d)), mx = Math.max(...vals, 1);
+  $("bars").innerHTML = days.map((d, i) => `<div class="bar${d === today ? " today" : ""}" title="${esc(d)}"><span class="num">${vals[i] ? money(vals[i]) : ""}</span><i style="height:${Math.round(vals[i] / mx * 80)}%"></i><span>${"一二三四五六日"[i]}</span></div>`).join("");
+  const saved = rows.filter(saving).reduce((a, x) => a + x.amt, 0), goal = Number(store.get("goal")) || 0;
+  $("saved").textContent = money(saved);
+  $("saveGoal").textContent = goal ? `目標 ${money(goal)}，完成 ${Math.min(100, Math.round(saved / goal * 100))}%` : "到「設定」可以填存錢目標";
+  $("saveMeter").classList.toggle("hide", !goal); $("saveBar").style.width = (goal ? Math.min(100, saved / goal * 100) : 0) + "%";
+  $("debtCard").classList.toggle("hide", !debtRow);
+  if (debtRow) { $("debt").textContent = money(debtRow.amt || 0); $("debtAt").textContent = "更新於 " + new Date(debtRow.edited).toLocaleDateString("zh-TW"); }
+  pie(sp.filter(x => x.date.slice(0,7) === today.slice(0,7)));
+  list();
+}
+
+function pie(items){
+  const by = CATS.map((c, i) => ({ c, col: COLORS[i], v: items.filter(x => x.cat === c).reduce((a, x) => a + x.amt, 0) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+  const tot = by.reduce((a, x) => a + x.v, 0);
+  if (!tot) { $("pie").innerHTML = `<div class="empty" style="grid-column:1/-1">這個月還沒有花費</div>`; return; }
+  let a0 = -Math.PI / 2, segs = "";
+  for (const x of by) {
+    const a1 = a0 + x.v / tot * Math.PI * 2;
+    if (by.length === 1) segs = `<circle cx="70" cy="70" r="52" fill="none" stroke="${x.col}" stroke-width="28"/>`;
+    else segs += `<path d="M${70 + 52 * Math.cos(a0)} ${70 + 52 * Math.sin(a0)} A52 52 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${70 + 52 * Math.cos(a1)} ${70 + 52 * Math.sin(a1)}" fill="none" stroke="${x.col}" stroke-width="28"/>`;
+    a0 = a1;
+  }
+  $("pie").innerHTML = `<svg viewBox="0 0 140 140" role="img" aria-label="這個月各分類花費">${segs}</svg><div class="leg">${by.map(x => `<div><span><span class="dot" style="background:${x.col}"></span>${esc(x.c)}</span><span class="num">${money(x.v)}・${Math.round(x.v / tot * 100)}%</span></div>`).join("")}</div>`;
+}
+
+function list(){
+  const [y, m] = curMon.split("-").map(Number);
+  $("mLabel").textContent = `${y} 年 ${m} 月`;
+  const items = rows.filter(x => x.date.slice(0, 7) === curMon);
+  const tot = items.filter(spend).reduce((a, x) => a + x.amt, 0), sv = items.filter(saving).reduce((a, x) => a + x.amt, 0);
+  $("mSum").textContent = `花了 ${money(tot)}` + (sv ? `・存了 ${money(sv)}` : "");
+  if (!items.length) { $("list").innerHTML = `<div class="empty">這個月沒有紀錄</div>`; return; }
+  const days = [...new Set(items.map(x => x.date))];
+  $("list").innerHTML = days.map(d => {
+    const its = items.filter(x => x.date === d), ds = its.filter(spend).reduce((a, x) => a + x.amt, 0);
+    return `<div class="day"><span>${esc(d.slice(5).replace("-", "/"))}</span><span class="num">${money(ds)}</span></div><ul class="list">` +
+      its.map(x => `<li data-id="${esc(x.id)}" class="${isVoid(x) ? "void" : ""}"><span class="t">${esc(x.item || "（沒有名稱）")}</span><span class="a num${x.kind === "存錢" ? " good" : ""}">${x.amt == null ? "—" : (x.kind === "存錢" ? "+" : "") + money(x.amt)}</span><span class="m">${esc(x.kind === "存錢" ? "存錢" : x.cat)}${x.pay ? "・" + esc(x.pay) : ""}${isVoid(x) ? "・已作廢" : ""}</span></li>`).join("") + "</ul>";
+  }).join("");
+}
+
+function show(v){
+  for (const s of ["home","add","list","set"]) $("v-" + s).classList.toggle("hide", s !== v);
+  for (const b of $("nav").children) b.classList.toggle("on", b.dataset.v === v);
+  if (v === "set") { $("sk").value = store.get("key"); $("sb").value = store.get("budget"); $("sg").value = store.get("goal"); }
+  if (v === "add" && !editing) resetForm();
+  window.scrollTo(0, 0);
+}
+function setKind(k){ kind = k; for (const b of $("kindSeg").children) b.classList.toggle("on", b.dataset.v === k); $("catWrap").classList.toggle("hide", k === "存錢"); }
+function resetForm(){ editing = null; $("f").reset(); $("fv").dataset.sure = ""; $("fv").textContent = "作廢這筆"; $("fd").value = ymd(new Date()); setKind("花費"); $("formTitle").textContent = "記一筆"; $("fs").textContent = "記下來"; $("fv").classList.add("hide"); $("fx").classList.add("hide"); }
+
+$("fc").innerHTML = CATS.map(c => `<option>${esc(c)}</option>`).join("");
+$("fp").innerHTML = PAYS.map(c => `<option>${esc(c)}</option>`).join("");
+$("nav").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { if (b.dataset.v !== "add") editing = null; show(b.dataset.v); } });
+$("kindSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setKind(b.dataset.v); });
+$("mPrev").addEventListener("click", () => { const [y, m] = curMon.split("-").map(Number); const d = new Date(y, m - 2, 1); curMon = ymd(d).slice(0, 7); list(); });
+$("mNext").addEventListener("click", () => { const [y, m] = curMon.split("-").map(Number); const d = new Date(y, m, 1); curMon = ymd(d).slice(0, 7); list(); });
+$("list").addEventListener("click", e => {
+  const li = e.target.closest("li"); if (!li) return;
+  const x = rows.find(r => r.id === li.dataset.id); if (!x || isVoid(x)) return;
+  editing = x; show("add");
+  $("fi").value = x.item; $("fa").value = x.amt; $("fc").value = CATS.includes(x.cat) ? x.cat : "其他"; $("fp").value = PAYS.includes(x.pay) ? x.pay : "現金"; $("fd").value = x.date; setKind(x.kind);
+  $("formTitle").textContent = "修改這筆"; $("fs").textContent = "儲存修改"; $("fv").classList.remove("hide"); $("fx").classList.remove("hide");
+});
+$("fx").addEventListener("click", () => { resetForm(); show("list"); });
+
+let busy = false;
+$("f").addEventListener("submit", async e => {
+  e.preventDefault(); if (busy) return;
+  const amt = Number($("fa").value);
+  if (!(amt >= 0)) { say("金額要填數字", true); return; }
+  const props = { "項目": { title: [{ text: { content: $("fi").value.trim() } }] }, "金額": { number: amt },
+    "分類": { select: { name: kind === "存錢" ? "其他" : $("fc").value } }, "類型": { select: { name: kind } },
+    "付款方式": { select: { name: $("fp").value } }, "日期": { date: { start: $("fd").value } } };
+  busy = true; $("fs").disabled = true; say("寫入中…");
+  try {
+    if (editing) await api("pages/" + editing.id, "PATCH", { properties: props });
+    else await api("pages", "POST", { parent: { database_id: DB }, properties: props });
+    const wasEdit = !!editing; resetForm(); await load(); say(wasEdit ? "已修改 ✅" : "已記帳 ✅"); show(wasEdit ? "list" : "home");
+  } catch (err) { say(errText(err), true); }
+  busy = false; $("fs").disabled = false;
+});
+$("fv").addEventListener("click", async () => {
+  if (!editing || busy) return;
+  if ($("fv").dataset.sure !== "1") { $("fv").dataset.sure = "1"; $("fv").textContent = "再按一次確定作廢"; return; }
+  busy = true; $("fv").dataset.sure = ""; $("fv").textContent = "作廢這筆"; say("作廢中…");
+  try {
+    await api("pages/" + editing.id, "PATCH", { properties: { "金額": { number: null }, "備註": { rich_text: [{ text: { content: `已作廢（原 ${editing.amt} 元）` } }] } } });
+    resetForm(); await load(); say("已作廢這筆"); show("list");
+  } catch (err) { say(errText(err), true); }
+  busy = false;
+});
+$("ss").addEventListener("click", () => {
+  store.set("key", $("sk").value.trim().replace(/^Bearer\s+/i, ""));
+  store.set("budget", $("sb").value.trim()); store.set("goal", $("sg").value.trim());
+  show("home"); load();
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden && store.get("key")) load(); });
+
+resetForm(); load();
+}
+</script>
+</body>
+</html>
