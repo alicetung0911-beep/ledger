@@ -59,13 +59,16 @@ button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .ghost{background:none;border:0;color:var(--bad);width:100%;margin-top:6px}
 .mon{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .mon button{min-width:44px}
-nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav button{border:0;border-radius:0;background:none;color:var(--mute);min-height:56px;font-size:14px}
 nav button.on{color:var(--ac);font-weight:700;background:none}
 .msg{padding:10px 14px;border-radius:10px;font-size:14px;margin:10px 0;border:1px solid var(--line)}
 .msg.err{border-color:var(--bad);color:var(--bad)}
 .hide{display:none!important}
 .empty{color:var(--mute);text-align:center;padding:30px 0}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:left}th{font-size:13px;color:var(--mute);font-weight:600}.r{text-align:right}
+tr.now td{font-weight:700;color:var(--ac)}.tag{font-size:12px;border:1px solid var(--ac);border-radius:6px;padding:0 5px;margin-left:4px}
+.list.ro li{cursor:default}details summary{cursor:pointer;color:var(--mute);font-size:14px;padding:8px 0}
 @media(min-width:900px){nav{top:0;bottom:auto;left:50%;transform:translateX(-50%);max-width:760px;border:0;border-bottom:1px solid var(--line)}body{padding:64px 0 0}}
 </style>
 </head>
@@ -84,7 +87,7 @@ nav button.on{color:var(--ac);font-weight:700;background:none}
     <div class="card"><div class="k">這個月</div><div class="v num" id="month">—</div></div>
   </div>
   <div class="card" id="saveCard"><div class="k">已經存了</div><div class="v num" id="saved">—</div><div id="saveGoal" class="sub"></div><div class="meter hide" id="saveMeter"><i id="saveBar"></i></div></div>
-  <div class="card hide" id="debtCard"><div class="k">宥㛃還欠</div><div class="v num" id="debt">—</div><div class="sub" id="debtAt"></div></div>
+  <div class="card hide" id="debtCard" role="button" tabindex="0" style="cursor:pointer"><div class="k">宥㛃還欠 ›</div><div class="v num" id="debt">—</div><div class="sub" id="debtAt"></div></div>
   <h2>這個月花在哪</h2>
   <div class="pie" id="pie"></div>
 </section>
@@ -110,6 +113,22 @@ nav button.on{color:var(--ac);font-weight:700;background:none}
   <div id="list"></div>
 </section>
 
+<section id="v-repay" class="hide">
+  <h1>宥㛃還欠</h1>
+  <div class="big num" id="rDebt">—</div>
+  <div class="sub" id="rSub"></div>
+  <div class="meter"><i id="rBar" style="width:0"></i></div>
+  <div class="card"><div class="k">這個月</div><div id="rMonth" style="margin-top:4px"></div></div>
+  <h2>還款計劃</h2>
+  <p class="sub" style="margin:0 0 6px">2027 年 1–4 月每月 4,440（先還日常和房租），5 月起每月 2,440 還平板，有多的錢就多還，最晚 2028 年 7 月還清。</p>
+  <table id="rPlan"></table>
+  <h2 id="rPaidTitle">還款紀錄</h2>
+  <ul class="list ro" id="rPaid"></ul>
+  <h2 id="rOwedTitle">還沒還的</h2>
+  <ul class="list ro" id="rOwed"></ul>
+  <p class="sub" id="rAt" style="margin-top:14px"></p>
+</section>
+
 <section id="v-set" class="hide">
   <h1>設定</h1>
   <label for="sk">Notion 鑰匙</label><input id="sk" type="password" autocomplete="off" placeholder="貼上鑰匙（ntn_ 開頭）">
@@ -120,7 +139,7 @@ nav button.on{color:var(--ac);font-weight:700;background:none}
 </section>
 </main>
 
-<nav id="nav"><button data-v="home" class="on">總覽</button><button data-v="add">記一筆</button><button data-v="list">明細</button><button data-v="set">設定</button></nav>
+<nav id="nav"><button data-v="home" class="on">總覽</button><button data-v="add">記一筆</button><button data-v="list">明細</button><button data-v="repay">還款</button><button data-v="set">設定</button></nav>
 
 <script>
 {
@@ -136,7 +155,7 @@ const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`
 const addDays = (s, k) => { const [y,m,d] = s.split("-").map(Number); return ymd(new Date(y, m-1, d+k)); };
 const store = { get(k){ try { return localStorage.getItem(k) || ""; } catch { return ""; } }, set(k,v){ try { localStorage.setItem(k, v); } catch {} } };
 
-let rows = [], debtRow = null, editing = null, kind = "花費";
+let rows = [], debtRow = null, detailRow = null, detail = null, editing = null, kind = "花費";
 let curMon = ymd(new Date()).slice(0, 7);
 
 function say(text, err){ $("msg").innerHTML = text ? `<div class="msg${err ? " err" : ""}">${esc(text)}</div>` : ""; }
@@ -183,9 +202,75 @@ async function load(){
     } while (cursor);
     const parsed = all.map(parse);
     debtRow = parsed.find(x => x.item.startsWith("📋 還欠")) || null;
+    detailRow = parsed.find(x => x.item.startsWith("📋 還款明細")) || null;
     rows = parsed.filter(x => !isMeta(x));
+    detail = detailRow ? await loadDetail(detailRow.id) : null;
     say(""); render();
   } catch (e) { say(errText(e), true); }
+}
+
+// 還款明細：晚間打卡每晚把宥㛃記帳裡跟他有關的列，寫成「狀態｜日期｜項目｜金額」一行一筆
+async function loadDetail(id){
+  const parts = []; let cursor;
+  do {
+    const j = await api(`blocks/${id}/children?page_size=100` + (cursor ? "&start_cursor=" + cursor : ""));
+    for (const b of j.results) parts.push(plain(b[b.type]?.rich_text));
+    cursor = j.has_more ? j.next_cursor : undefined;
+  } while (cursor);
+  const out = { at: "", owed: [], paid: [], repay: [] };
+  for (const line of parts.join("\n").split("\n")) {
+    const f = line.split("｜").map(t => t.trim());
+    if (f[0] === "更新") { out.at = f[1] || ""; continue; }
+    if (f.length < 4) continue;
+    const amt = Number(f[f.length - 1]); if (!Number.isFinite(amt)) continue;
+    const x = { date: f[1], item: cleanName(f.slice(2, -1).join("｜")), amt };
+    if (f[0] === "待還") out.owed.push(x); else if (f[0] === "已還") out.paid.push(x); else if (f[0] === "還款") out.repay.push(x);
+  }
+  return out;
+}
+const cleanName = t => t.replace(/^備註:/, "").replace(/[（(][^（()）]*男友先(代)?付[^）)]*[）)]/g, "").replace(/[,，]\s*男友先代付.*$/, "")
+  .replace("男友的份抵欠款", "你的份抵掉").replace("我刷卡先付", "宥㛃刷卡先付").trim() || "（沒有名稱）";
+const DEBT_START = 54255; // 12/5 定還款計劃時的欠款，跟宥㛃預算表的 PLAN 同一個算法
+const PLAN = (() => {
+  const out = []; let left = DEBT_START;
+  const push = (m, pay) => { left = Math.max(0, left - pay); out.push([m, pay, left]); };
+  ["2027-01","2027-02","2027-03","2027-04"].forEach(m => push(m, 4440));
+  let y = 2027, mo = 5;
+  while (left > 0) { push(`${y}-${pad(mo)}`, Math.min(2440, left)); mo++; if (mo > 12) { mo = 1; y++; } }
+  return out;
+})();
+const md = d => d ? d.slice(5).replace("-", "/") : "";
+
+function renderRepay(){
+  if (!detail) {
+    $("rDebt").textContent = debtRow ? money(debtRow.amt || 0) : "—";
+    $("rSub").textContent = "還款明細還沒建立，等今晚更新後就會出現。";
+    for (const id of ["rMonth","rPlan","rPaid","rOwed","rAt"]) $(id).innerHTML = "";
+    return;
+  }
+  const sum = a => a.reduce((s, x) => s + x.amt, 0);
+  const raw = sum(detail.owed) - sum(detail.repay), debt = Math.max(0, raw);
+  const paid = sum(detail.paid) + sum(detail.repay), pct = debt + paid > 0 ? paid / (debt + paid) * 100 : 0;
+  $("rDebt").textContent = money(debt) + " 元";
+  $("rSub").textContent = (raw < 0 ? `已經多還 ${money(-raw)}；` : "") + `已還 ${money(paid)}（${Math.round(pct)}%）`;
+  $("rBar").style.width = Math.min(100, pct) + "%";
+  const mon = ymd(new Date()).slice(0, 7), pl = PLAN.find(x => x[0] === mon);
+  const mPaid = sum(detail.repay.filter(x => x.date.startsWith(mon)));
+  $("rMonth").textContent = pl
+    ? `照計劃要還 ${money(pl[1])}${mon >= "2027-05" ? "（有多的就多還）" : ""}，已經還了 ${money(mPaid)}` + (mPaid >= pl[1] ? " ✅" : `，還差 ${money(pl[1] - mPaid)}`)
+    : (mon < "2027-01" ? "還款計劃從 2027 年 1 月開始，每月 4,440。" + (mPaid ? `這個月已經先還 ${money(mPaid)}。` : "") : "還款計劃已經走完了。");
+  $("rPlan").innerHTML = `<thead><tr><th>月份</th><th class="r">這個月還</th><th class="r">還完應該剩</th></tr></thead><tbody>` +
+    PLAN.map(([m, pay, left]) => `<tr${m === mon ? ` class="now"` : ""}><td class="num">${m.replace("-", "/")}${m === mon ? `<span class="tag">這個月</span>` : ""}</td><td class="r num">${money(pay)}${m >= "2027-05" ? "＋" : ""}</td><td class="r num">${money(left)}</td></tr>`).join("") + "</tbody>";
+  const rep = [...detail.repay].sort((a, b) => a.date < b.date ? 1 : -1), pd = [...detail.paid].sort((a, b) => a.date < b.date ? 1 : -1);
+  $("rPaidTitle").textContent = `還款紀錄（共 ${money(paid)}）`;
+  $("rPaid").innerHTML = rep.map(x => `<li><span class="t">${esc(md(x.date))}　還錢</span><span class="a num good">${money(x.amt)}</span></li>`).join("") +
+    (pd.length ? `<li style="display:block;cursor:default;border:0;padding:0"><details><summary>一筆一筆還清的 ${pd.length} 筆（${money(sum(pd))}）</summary><ul class="list ro">` +
+      pd.map(x => `<li><span class="t">${esc(x.item)}</span><span class="a num">${money(x.amt)}</span><span class="m">${esc(md(x.date))} 你先付・已還</span></li>`).join("") + "</ul></details></li>" : "") ||
+    `<li><span class="t sub">還沒有還款紀錄</span></li>`;
+  const ow = [...detail.owed].sort((a, b) => a.date < b.date ? 1 : -1);
+  $("rOwedTitle").textContent = `還沒還的（${ow.length} 筆，${money(sum(ow))}）`;
+  $("rOwed").innerHTML = ow.map(x => `<li><span class="t">${esc(x.item)}</span><span class="a num${x.amt < 0 ? " good" : ""}">${money(x.amt)}</span><span class="m">${esc(md(x.date))}${x.amt < 0 ? "・她先付了你的份，抵掉" : " 你先付"}</span></li>`).join("") || `<li><span class="t">都還清了</span></li>`;
+  $("rAt").textContent = `明細每晚 10 點左右更新${detail.at ? "，上次更新 " + detail.at.replace(/-/g, "/") : ""}。宥㛃還錢後，最晚當晚就會出現在這裡。`;
 }
 
 function render(){
@@ -212,10 +297,11 @@ function render(){
   $("saved").textContent = money(saved);
   $("saveGoal").textContent = goal ? `目標 ${money(goal)}，完成 ${Math.min(100, Math.round(saved / goal * 100))}%` : "到「設定」可以填存錢目標";
   $("saveMeter").classList.toggle("hide", !goal); $("saveBar").style.width = (goal ? Math.min(100, saved / goal * 100) : 0) + "%";
-  $("debtCard").classList.toggle("hide", !debtRow);
-  if (debtRow) { $("debt").textContent = money(debtRow.amt || 0); $("debtAt").textContent = "更新於 " + new Date(debtRow.edited).toLocaleDateString("zh-TW"); }
+  $("debtCard").classList.toggle("hide", !debtRow && !detail);
+  if (detail) { const d = detail.owed.reduce((a, x) => a + x.amt, 0) - detail.repay.reduce((a, x) => a + x.amt, 0); $("debt").textContent = money(Math.max(0, d)); $("debtAt").textContent = "點這裡看還款計劃和明細"; }
+  else if (debtRow) { $("debt").textContent = money(debtRow.amt || 0); $("debtAt").textContent = "更新於 " + new Date(debtRow.edited).toLocaleDateString("zh-TW"); }
   pie(sp.filter(x => x.date.slice(0,7) === today.slice(0,7)));
-  list();
+  list(); renderRepay();
 }
 
 function pie(items){
@@ -248,7 +334,7 @@ function list(){
 }
 
 function show(v){
-  for (const s of ["home","add","list","set"]) $("v-" + s).classList.toggle("hide", s !== v);
+  for (const s of ["home","add","list","repay","set"]) $("v-" + s).classList.toggle("hide", s !== v);
   for (const b of $("nav").children) b.classList.toggle("on", b.dataset.v === v);
   if (v === "set") { $("sk").value = store.get("key"); $("sb").value = store.get("budget"); $("sg").value = store.get("goal"); }
   if (v === "add" && !editing) resetForm();
@@ -271,6 +357,8 @@ $("list").addEventListener("click", e => {
   $("formTitle").textContent = "修改這筆"; $("fs").textContent = "儲存修改"; $("fv").classList.remove("hide"); $("fx").classList.remove("hide");
 });
 $("fx").addEventListener("click", () => { resetForm(); show("list"); });
+$("debtCard").addEventListener("click", () => show("repay"));
+$("debtCard").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show("repay"); } });
 
 let busy = false;
 $("f").addEventListener("submit", async e => {
